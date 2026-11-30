@@ -73,6 +73,20 @@ const icons = {
 };
 
 const items = [
+  {
+    label: "لوحة التحكم",
+    href: "/dashboard",
+    icon: (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+        strokeLinejoin="round">
+        <rect x="3" y="3" width="8" height="8" rx="1" />
+        <rect x="13" y="3" width="8" height="5" rx="1" />
+        <rect x="13" y="10" width="8" height="11" rx="1" />
+        <rect x="3" y="13" width="8" height="8" rx="1" />
+      </svg>
+    ),
+  },
   { label: "إعدادات الحساب", href: "/dashboard/profile", icon: icons.account },
   { label: "سياسات الخصوصية", href: "/dashboard/privacy", icon: icons.privacy },
   { label: "الشروط والأحكام", href: "/dashboard/terms", icon: icons.terms },
@@ -256,8 +270,10 @@ export default function Sidebar() {
         <nav style={{ display: "grid", gap: 6 }}>
           {items.map((item) => {
             const active =
-              pathname === item.href ||
-              pathname.startsWith(item.href + "/");
+              item.href === "/dashboard"
+                ? pathname === "/dashboard"
+                : pathname === item.href ||
+                  pathname.startsWith(item.href + "/");
 
             return (
               <Link

@@ -1,26 +1,18 @@
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { getSessionCookieName, verifySessionToken } from "@/lib/auth-session";
 import HomeClient from "./HomeClient";
-import {
-  COOKIE_NAME as REGISTRATION_COOKIE_NAME,
-  verifyRegistrationStatusToken,
-} from "@/lib/registration-status";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const cookieStore = await cookies();
-  const registrationToken =
-    cookieStore.get(REGISTRATION_COOKIE_NAME)?.value;
 
-  const registrationUserId = registrationToken
-    ? verifyRegistrationStatusToken(registrationToken)
-    : null;
+  const sessionToken = cookieStore.get(getSessionCookieName())?.value;
 
-  const registrationCompleted = Boolean(registrationUserId);
+  if (sessionToken && verifySessionToken(sessionToken)) {
+    redirect("/dashboard");
+  }
 
-  return (
-    <HomeClient
-      initialRegistrationCompleted={registrationCompleted}
-    />
-  );
+  return <HomeClient />;
 }

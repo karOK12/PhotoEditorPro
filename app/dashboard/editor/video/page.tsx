@@ -5,13 +5,31 @@ import VideoToolPanel from "./components/VideoToolPanel";
 import VideoEditorTopBar from "./components/VideoEditorTopBar";
 import VideoEditorBottomBar from "./components/VideoEditorBottomBar";
 
+type TrackType = "video" | "audio";
+
+type TimelineTrack = {
+  id: string;
+  name: string;
+  type: TrackType;
+};
+
 type MediaItem = {
   id: string;
   name: string;
   type: "video" | "image";
   url: string;
   duration: number;
+  trackId: string;
+  startTime: number;
 };
+
+const INITIAL_TRACKS: TimelineTrack[] = [
+  { id: "V3", name: "فيديو 3", type: "video" },
+  { id: "V2", name: "فيديو 2", type: "video" },
+  { id: "V1", name: "الفيديو الرئيسي", type: "video" },
+  { id: "A1", name: "الصوت 1", type: "audio" },
+  { id: "A2", name: "الصوت 2", type: "audio" },
+];
 
 const tools = [
   ["✂", "تحرير"],
@@ -37,6 +55,7 @@ export default function VideoEditorPage() {
   const timelineRef = useRef<HTMLDivElement>(null);
 
   const [media, setMedia] = useState<MediaItem[]>([]);
+  const [tracks, setTracks] = useState<TimelineTrack[]>(INITIAL_TRACKS);
   const [selectedId, setSelectedId] = useState("");
   const [currentTime, setCurrentTime] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -92,6 +111,8 @@ export default function VideoEditorPage() {
         type: file.type.startsWith("video/") ? "video" : "image",
         url: URL.createObjectURL(file),
         duration: file.type.startsWith("image/") ? 5 : 0,
+        trackId: "V1",
+        startTime: 0,
       }));
 
     items.forEach((item) => {
@@ -180,14 +201,24 @@ export default function VideoEditorPage() {
     if (fromId === toId) return;
 
     setMedia((items) => {
-      const fromIndex = items.findIndex((item) => item.id === fromId);
-      const toIndex = items.findIndex((item) => item.id === toId);
+      const source = items.find((item) => item.id === fromId);
+      const target = items.find((item) => item.id === toId);
+      if (!source || !target) return items;
 
-      if (fromIndex < 0 || toIndex < 0) return items;
+      const targetTrack = tracks.find((track) => track.id === target.trackId);
+      if (!targetTrack || targetTrack.type !== "video") return items;
 
-      const next = [...items];
-      const [moved] = next.splice(fromIndex, 1);
-      next.splice(toIndex, 0, moved);
+      const next = items.filter((item) => item.id !== fromId);
+      const targetIndex = next.findIndex((item) => item.id === toId);
+      if (targetIndex < 0) return items;
+
+      const moved = {
+        ...source,
+        trackId: target.trackId,
+        startTime: target.startTime,
+      };
+
+      next.splice(targetIndex, 0, moved);
       return next;
     });
   };
@@ -660,6 +691,83 @@ export default function VideoEditorPage() {
           transform-origin: center;
         }
 
+        .timelineTracks {
+          position: relative;
+          display: flex;
+          flex-direction: column;
+          gap: 5px;
+          max-height: 310px;
+          overflow: auto;
+          padding: 4px;
+          background: #07080b;
+          border: 1px solid #30333c;
+          border-radius: 8px;
+          touch-action: pan-x pan-y;
+          user-select: none;
+          transform: scaleX(${zoom});
+          transform-origin: center;
+        }
+
+        .trackRow {
+          display: flex;
+          align-items: stretch;
+          min-height: 66px;
+          gap: 6px;
+        }
+
+        .trackLabel {
+          width: 82px;
+          flex: 0 0 82px;
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          gap: 4px;
+          padding: 5px;
+          border: 1px solid #292d37;
+          border-radius: 6px;
+          background: #151820;
+          text-align: center;
+        }
+
+        .trackLabel strong {
+          color: #f0f1f5;
+          font-size: 11px;
+          direction: ltr;
+        }
+
+        .trackLabel span {
+          color: #858b98;
+          font-size: 9px;
+        }
+
+        .trackLane {
+          position: relative;
+          display: flex;
+          align-items: stretch;
+          flex: 1 0 0;
+          min-width: 180px;
+          min-height: 66px;
+          gap: 3px;
+          padding: 3px;
+          overflow: hidden;
+          border: 1px solid #252a34;
+          border-radius: 6px;
+          background: #10131a;
+        }
+
+        .audioLane {
+          background: #101713;
+          border-color: #26382d;
+        }
+
+        .trackPlaceholder {
+          align-self: center;
+          padding: 0 9px;
+          color: #626977;
+          font-size: 10px;
+          white-space: nowrap;
+        }
+
         .clip {
           position: relative;
           height: 100%;
@@ -914,74 +1022,121 @@ export default function VideoEditorPage() {
 
         <div
           ref={timelineRef}
-          className="timeline"
+          className="timelineTracks"
           onPointerDown={handleTimelineDown}
           onPointerMove={handleTimelineMove}
           onPointerUp={handleTimelineUp}
           onPointerCancel={handleTimelineUp}
         >
-          {media.length ? (
-            media.map((item, index) => (
-              <div
-                key={item.id}
-                className={`clip ${selected?.id === item.id ? "selected" : ""} ${draggedId === item.id ? "dragging" : ""}`}
-                draggable
-                style={{
-                  flexGrow: Math.max(1, item.duration),
-                  flexBasis: `${Math.max(70, item.duration * 32)}px`,
-                }}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  selectMedia(item);
-                }}
-                onDragStart={() => setDraggedId(item.id)}
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  if (draggedId) moveMedia(draggedId, item.id);
-                  setDraggedId(null);
-                }}
-                onDragEnd={() => setDraggedId(null)}
-              >
-                {item.type === "video" ? (
-                  <video src={item.url} muted preload="metadata" />
-                ) : (
-                  <img src={item.url} alt="" />
-                )}
+          {tracks.map((track) => {
+            const trackMedia = media.filter((item) => item.trackId === track.id);
 
-                <span className="clipName">
-                  {index + 1}. {item.name}
-                </span>
+            return (
+              <div className="trackRow" key={track.id}>
+                <div className="trackLabel">
+                  <strong>{track.id}</strong>
+                  <span>{track.name}</span>
+                </div>
 
-                {selected?.id === item.id && (
-                  <button
-                    type="button"
-                    className="clipDelete"
-                    aria-label="حذف المقطع"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      deleteMedia(item.id);
-                    }}
-                  >
-                    ×
-                  </button>
-                )}
+                <div
+                  className={`trackLane ${track.type === "audio" ? "audioLane" : "videoLane"}`}
+                  onDragOver={(event) => {
+                    if (track.type === "video") event.preventDefault();
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+
+                    const movingId = draggedId;
+                    setDraggedId(null);
+
+                    if (!movingId || track.type !== "video") return;
+
+                    const laneRect = event.currentTarget.getBoundingClientRect();
+                    const safeZoom = Math.max(zoom, 0.01);
+                    const dropTime = Math.max(
+                      0,
+                      (event.clientX - laneRect.left) / safeZoom / 32
+                    );
+
+                    setMedia((items) =>
+                      items.map((item) =>
+                        item.id === movingId
+                          ? {
+                              ...item,
+                              trackId: track.id,
+                              startTime: dropTime,
+                            }
+                          : item
+                      )
+                    );
+                  }}
+                >
+                  {trackMedia.length ? (
+                    trackMedia.map((item, index) => (
+                      <div
+                        key={item.id}
+                        className={`clip ${selected?.id === item.id ? "selected" : ""} ${draggedId === item.id ? "dragging" : ""}`}
+                        draggable
+                        style={{
+                          flexGrow: Math.max(1, item.duration),
+                          flexBasis: `${Math.max(70, item.duration * 32)}px`,
+                        }}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          selectMedia(item);
+                        }}
+                        onDragStart={() => setDraggedId(item.id)}
+                        onDragOver={(event) => event.preventDefault()}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          if (draggedId) moveMedia(draggedId, item.id);
+                          setDraggedId(null);
+                        }}
+                        onDragEnd={() => setDraggedId(null)}
+                      >
+                        {item.type === "video" ? (
+                          <video src={item.url} muted preload="metadata" />
+                        ) : (
+                          <img src={item.url} alt="" />
+                        )}
+
+                        <span className="clipName">
+                          {index + 1}. {item.name}
+                        </span>
+
+                        {selected?.id === item.id && (
+                          <button
+                            type="button"
+                            className="clipDelete"
+                            aria-label="حذف المقطع"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              deleteMedia(item.id);
+                            }}
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <span className="trackPlaceholder">
+                      {track.type === "audio" ? "مسار صوتي فارغ" : "مسار إضافي فارغ"}
+                    </span>
+                  )}
+
+                  {track.id === "V1" && media.length > 0 && (
+                    <div
+                      className="timelineCursor"
+                      style={{ right: `${Math.min(100, Math.max(0, progress))}%` }}
+                    />
+                  )}
+                </div>
               </div>
-            ))
-          ) : (
-            <div className="empty" style={{ width: "100%", paddingTop: 27 }}>
-              أضف صورة أو فيديو إلى المسار
-            </div>
-          )}
-
-          {media.length > 0 && (
-            <div
-              className="timelineCursor"
-              style={{
-                right: `${Math.min(100, Math.max(0, progress))}%`,
-              }}
-            />
-          )}
+            );
+          })}
         </div>
 
         <div className="timelineActions">
